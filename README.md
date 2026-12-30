@@ -46,7 +46,7 @@ against the sky, or invent a blurred tree.</sub></p>
 ```bash
 git clone -b qmundus https://github.com/amorarc/qmundus && cd qmundus
 uv sync
-tools/build_tools.sh   # stable-diffusion.cpp and llama.cpp; needs cmake and the CUDA toolkit
+tools/build_tools.sh   # stable-diffusion.cpp and llama.cpp: only once, about 15 minutes with 24 cores
 uv run python -m qmundus --variant fast --out lake/ --prompt "a quiet alpine lake at dawn, a wooden pier"
 uv run python -m qmundus --variant custom-dev --out library/ --prompt "an old library with wooden shelves"
 ```
