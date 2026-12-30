@@ -70,3 +70,34 @@ def test_no_path_of_one_machine_is_left() -> None:
     for file in (ROOT / "qmundus").rglob("*.py"):
         assert "/mnt/" not in file.read_text()
         assert "/home/" not in file.read_text()
+
+
+@pytest.mark.parametrize(
+    ("answer", "refusal"),
+    [("580.65, 8192", None), ("570.23, 24576", "driver"), ("590.10, 6144", "memory"), ("", "no NVIDIA card")],
+)
+def test_a_card_that_cannot_finish_is_refused_first(
+    answer: str, refusal: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "nvidia-smi").write_text(f"#!/bin/sh\necho '{answer}'\n" if answer else "#!/bin/sh\nexit 9\n")
+    (tmp_path / "nvidia-smi").chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    monkeypatch.delenv("QMUNDUS_WORLD_PYTHON", raising=False)
+    if refusal is None:
+        models.check_card()
+    else:
+        with pytest.raises(SystemExit, match=refusal):
+            models.check_card()
+
+
+def test_a_download_that_fails_says_what_to_do(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import huggingface_hub
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    def fail(*_: object, **__: object) -> str:
+        raise LocalEntryNotFoundError("offline")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fail)
+    monkeypatch.setenv("QMUNDUS_MODELS", str(tmp_path))
+    with pytest.raises(SystemExit, match="QMUNDUS_MODELS"):
+        models.model("iris-360-fast-Q4_K_M.gguf")

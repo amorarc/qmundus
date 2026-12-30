@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from qmundus import paint
-from qmundus.models import FAST, FILES, environment, model, program
+from qmundus.models import FAST, FILES, check_card, environment, model, program
 
 HERE = Path(__file__).resolve().parent
 VARIANTS = ("fast", "custom-dev")
@@ -42,7 +42,7 @@ def step(logs: Path, name: str, command: list[str], env: dict[str, str]) -> None
     log = logs / f"{name}.log"
     if subprocess.run([sys.executable, "-m", "qmundus.measure", str(log), *command], env=env, check=False).returncode:
         lines = [line for line in log.read_text().splitlines() if "#mem" not in line]
-        raise SystemExit("\n".join([f"step {name} failed:", *lines[-15:]]))
+        raise SystemExit("\n".join([f"step {name} failed, everything it said is in {log}:", *lines[-15:]]))
 
 
 def wrapper(path: Path, module: str) -> str:
@@ -75,6 +75,7 @@ def main() -> None:
         parser.error("--rounds and --shots start at 1; without shots, it is --variant fast")
     if args.out.exists():
         parser.error(f"{args.out} already exists: choose another folder")
+    check_card()
     for name in ("sd-cli", "llama-server"):
         program(name)
     for name in FILES if args.variant == "custom-dev" else FAST:

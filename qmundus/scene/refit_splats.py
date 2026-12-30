@@ -74,7 +74,7 @@ def children(s, chosen):
     return out
 
 
-def refit(splats, geometry):
+def refit(splats, geometry, join=0.0):
     start, rng = time.time(), random.Random(0)
     faces = [look(y, 0) for y in (0, 90, 180, 270)] + [look(0, 89.9), look(0, -89.9)]
     s = {k: splats[k].detach().clone() for k in KEYS}
@@ -85,6 +85,17 @@ def refit(splats, geometry):
         new, fixed = children(s, chosen), {k: v[keep] for k, v in s.items()}
     del s
     first, first_scales = new["means"], new["scales"].clone()
+    if join:  # children that touch no other are pulled a little to their neighbours, as custom-dev does
+        import shots_splats as shots
+
+        with torch.no_grad():
+            everyone, size = torch.cat([first, fixed["means"]]), torch.cat([first_scales, fixed["scales"]]).exp().amax(-1, keepdim=True)
+            near, index = shots.neighbours(everyone, torch.arange(len(first), device="cuda"), 3)
+            touch = size[: len(first)] + size[index].mean(1)
+            lonely = (near.mean(1) > touch[:, 0]).nonzero()[:, 0]
+            middle, touch = everyone[index[lonely]].mean(1), touch[lonely]
+            del everyone, size, near, index
+        print(f"   lonely gaussians: {len(lonely):,}", flush=True)
     distance = first.norm(dim=-1, keepdim=True)
     ray, slide = first / distance, torch.zeros_like(first).requires_grad_()
     learn = {k: new[k].requires_grad_() for k in KEYS if k != "means"}
@@ -100,6 +111,8 @@ def refit(splats, geometry):
             wrong = draw({k: torch.cat([fixed[k], v]) for k, v in {**learn, "means": place()}.items()}, view) - panorama_view(geometry, view)
             loss = wrong.abs().mean() + 0.5 * (wrong.diff(dim=0).abs().mean() + wrong.diff(dim=1).abs().mean())
             loss = loss + 0.01 * (learn["scales"] - first_scales).clamp_min(0).mean()
+            if join:
+                loss = loss + join * ((place()[lonely] - middle).norm(dim=-1, keepdim=True) / touch - 1).clamp_min(0).sum() / len(first)
             adam.zero_grad()
             loss.backward()
             adam.step()
@@ -112,7 +125,7 @@ def refit(splats, geometry):
     return nn.ParameterDict({k: nn.Parameter(v, requires_grad=False) for k, v in out.items()})
 
 
-def install():
+def install(join=0.0):
     if not STEPS:
         return
     import mundus.model.fast as model
@@ -121,6 +134,6 @@ def install():
 
     class RefitSplats(base):
         def forward(self, x):
-            return refit(super().forward(x), x)
+            return refit(super().forward(x), x, join)
 
     model.FastSplats = RefitSplats

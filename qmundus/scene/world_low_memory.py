@@ -71,9 +71,9 @@ if os.environ.get("ORIGINAL_SPLATS") != "1":
     import shots_splats
 
     shots_splats.install()
-    import refit_splats
+    import clean_splats
 
-    refit_splats.install()
+    clean_splats.install()  # with the refit
     import walk_splats
 
     walk_splats.install()

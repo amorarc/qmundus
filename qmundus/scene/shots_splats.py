@@ -926,13 +926,11 @@ def polish(s, geometry):
     return {**s, "sh0": colour.detach()}
 
 
-def prune(s, shots, geometry, reach, turn):
-    """Delete the gaussians that nobody sees: from the centre, from the shots and from places all around."""
+def drawn_most(s, views):
+    """The most each gaussian draws in any of the views, (camera, side of the picture), in pixels of a picture SIZE wide."""
     from fornax.rendering import rasterization
 
-    start, most = time.time(), torch.zeros(len(s["means"]), device="cuda")
-    faces = [refit.look(y, p) for y in range(0, 360, 45) for p in (0, 50, -50)] + [refit.look(0, 89.9), refit.look(0, -89.9)]
-    views = [(v, SIZE) for v in faces] + [(v, SIZE) for v, _, _ in shots] + [(v, SIZE // 2) for _, _, v in scan(geometry, reach, turn + 0.5) + rise(geometry, reach, turn + 0.5, 6)]
+    most = torch.zeros(len(s["means"]), device="cuda")
     shape = s["means"], F.normalize(s["quats"], dim=-1), s["scales"].exp(), s["opacities"].sigmoid()
     for view, size in views:
         f = size / 2
@@ -941,7 +939,15 @@ def prune(s, shots, geometry, reach, turn):
             colour = torch.ones(len(most), 3, device="cuda", requires_grad=True)
             rasterization(*shape, colour, view[None], k, size, size, near_plane=0.01, far_plane=1e6)[0][..., 0].sum().backward()
         most = most.maximum(colour.grad[:, 0] * (SIZE / size) ** 2)
-    keep = most > PRUNE
+    return most
+
+
+def prune(s, shots, geometry, reach, turn):
+    """Delete the gaussians that nobody sees: from the centre, from the shots and from places all around."""
+    start = time.time()
+    faces = [refit.look(y, p) for y in range(0, 360, 45) for p in (0, 50, -50)] + [refit.look(0, 89.9), refit.look(0, -89.9)]
+    views = [(v, SIZE) for v in faces] + [(v, SIZE) for v, _, _ in shots] + [(v, SIZE // 2) for _, _, v in scan(geometry, reach, turn + 0.5) + rise(geometry, reach, turn + 0.5, 6)]
+    keep = drawn_most(s, views) > PRUNE
     print(f"   pruning: {int((~keep).sum()):,} unused gaussians deleted, {int(keep.sum()):,} left, {time.time() - start:.1f} s", flush=True)
     return {k: v[keep] for k, v in s.items()}
 

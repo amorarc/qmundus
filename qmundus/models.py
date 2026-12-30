@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
 
 IRIS = ("speridlabs/iris-360", "062d32569f5299e904003916be7141e9cce19244")
 FILES = {  # file: repository, revision
-    "iris-360-fast-Q4_K_M.gguf": ("amorarc/qmundus", None),
+    "iris-360-fast-Q4_K_M.gguf": ("amorarc/mundus-dev-GGUF", None),
     "Qwen3-8B-UD-Q4_K_XL.gguf": ("unsloth/Qwen3-8B-GGUF", "a6adef130ffb23ddaf1a62fec9dced968c9bc482"),
     "vae/diffusion_pytorch_model.safetensors": IRIS,
     "flux-2-klein-4b-Q8_0.gguf": ("unsloth/FLUX.2-klein-4B-GGUF", "a09d5bb51ac4000ccd9643d10e9db3ed14200508"),
@@ -27,6 +28,9 @@ FILES = {  # file: repository, revision
 FAST = tuple(FILES)[:3]
 """What both variants read; ``custom-dev`` reads all of `FILES`."""
 
+DRIVER, MEMORY = 580, 7600
+"""The oldest NVIDIA driver PyTorch runs on here, and the least memory of a card, in MiB."""
+
 BIN = Path(__file__).resolve().parents[1] / "tools" / "bin"
 
 
@@ -36,9 +40,17 @@ def model(name: str) -> str:
     if os.environ.get("QMUNDUS_MODELS") and own.is_file():
         return str(own.resolve())
     from huggingface_hub import hf_hub_download  # noqa: PLC0415  only downloads need it
+    from huggingface_hub.errors import HfHubHTTPError, LocalEntryNotFoundError  # noqa: PLC0415
 
     repository, revision = FILES[name]
-    return hf_hub_download(repository, name, revision=revision)
+    try:
+        return hf_hub_download(repository, name, revision=revision)
+    except (HfHubHTTPError, LocalEntryNotFoundError) as error:
+        msg = (
+            f"could not download {name} from https://huggingface.co/{repository} ({type(error).__name__}).\n"
+            "Check the connection, or put the file in a folder of your own and name the folder with QMUNDUS_MODELS"
+        )
+        raise SystemExit(msg) from error
 
 
 def tokenizer() -> str:
@@ -57,6 +69,26 @@ def program(name: str) -> str:
         msg = f"{name} not found: build it with tools/build_tools.sh, or say where it is with QMUNDUS_BIN"
         raise SystemExit(msg)
     return found
+
+
+def check_card() -> None:
+    """Stop before any work when the card or its driver cannot run the last step."""
+    ask = ["nvidia-smi", "--query-gpu=driver_version,memory.total", "--format=csv,noheader,nounits"]
+    try:
+        cards = subprocess.run(ask, capture_output=True, text=True, check=True).stdout.splitlines()  # noqa: S603
+    except (OSError, subprocess.CalledProcessError):
+        cards = []
+    if not cards:
+        msg = "no NVIDIA card found: nvidia-smi does not answer"
+        raise SystemExit(msg)
+    driver, memory = cards[0].split(", ")
+    own_python = "QMUNDUS_WORLD_PYTHON" in os.environ  # it brings its own CUDA libraries
+    if int(driver.split(".")[0]) < DRIVER and not own_python:
+        msg = f"the NVIDIA driver is {driver}: qmundus needs {DRIVER} or newer"
+        raise SystemExit(msg)
+    if int(memory) < MEMORY:
+        msg = f"the card has {memory} MiB of memory: qmundus needs 8 GB"
+        raise SystemExit(msg)
 
 
 def environment(env: Mapping[str, str] = os.environ) -> dict[str, str]:
