@@ -13,8 +13,6 @@ It has two variants:
 | --- | --- | --- |
 | What it does | One panorama and its gaussians, sharpened; loose ones are brought to a surface and unused ones deleted | The same, then rounds of camera shots: what the panorama could not see is found, repainted, turned into gaussians and refitted |
 | What is hidden from the centre | Stays empty | Is imagined |
-| Time on an NVIDIA A10 | about 1.5 minutes | about 8.5 minutes |
-| Highest GPU memory | 7.1 GB | 7.1 GB |
 
 Requirements: Linux (x86-64), an NVIDIA GPU with 8 GB of memory and driver 580 or newer,
 [uv](https://docs.astral.sh/uv/), and to build the two C++ programs once: `git`, `cmake`, `g++` and the
@@ -22,6 +20,21 @@ Requirements: Linux (x86-64), an NVIDIA GPU with 8 GB of memory and driver 580 o
 about 13 GB of models for `fast`, and 9 GB more for `custom-dev`.
 
 `custom-dev` is not the `dev` of Mundus: it uses other models and another way to choose the cameras.
+
+## Compared with the original
+
+Measured on the same NVIDIA A10:
+
+| | Mundus Dev `fast` (original) | qmundus `fast` | qmundus `custom-dev` |
+| --- | --- | --- | --- |
+| Time, loading included | 178.5 s | **89.6 s** | 510 s |
+| Highest GPU memory | 19,777 MiB | **7,125 MiB** | **7,125 MiB** |
+| Gaussians | 2.0 million | 2.8 million | 5.8 million |
+| `world.sog` | 14.0 MB | 20.5 MB | 51.8 MB |
+| Prompt | harbour | harbour | snowy village |
+
+One run each, not a benchmark. The original and qmundus rewrote the harbour prompt in their own way, so their scenes are not the
+same. The `dev` variant of Mundus Dev was not measured.
 
 ## Examples
 
