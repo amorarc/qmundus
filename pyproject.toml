@@ -64,10 +64,12 @@ build-backend = "hatchling.build"
 allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
-packages = ["mundus"]
+packages = ["mundus", "qmundus"]
 
 # Strict lint, format and type rules for every change: run them as AGENTS.md says.
 [tool.ruff]
+# copies of the scripts the scene step grew from, kept as they are
+extend-exclude = ["qmundus/scene", "qmundus/caption.py", "qmundus/measure.py", "qmundus/rewrite.py", "qmundus/seam.py", "qmundus/summary.py"]
 target-version = "py312"
 line-length = 120
 required-version = ">=0.16,<0.17"
@@ -124,6 +126,7 @@ known-first-party = ["mundus", "tests", "examples"]
 ]
 # The numerical core reads like the equations it holds: long argument lists, thresholds next to what they decide, and
 # imports of heavy libraries where they are used. A class docstring also describes its construction.
+"qmundus/__main__.py" = ["S603"]  # it runs its own steps
 "mundus/{dev,fast}/**/*.py" = [
   "C901", "D105", "D107", "EM", "N803", "N806", "N812", "PLC0415", "PLR0913", "PLR0915", "PLR0917", "PLR2004", "S101", "TC", "TRY003",
 ]

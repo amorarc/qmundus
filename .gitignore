@@ -13,3 +13,6 @@ outputs/
 *.pt
 *.ply
 *.sog
+# what tools/build_tools.sh makes
+tools/bin/
+tools/src/

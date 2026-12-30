@@ -162,6 +162,35 @@ result.world.save("home.sog")  # or home.ply
   vertical field of view of 90°. In the file, +X is right, +Y is down and +Z is forward, and one unit is approximately one
   meter.
 
+## qmundus: Mundus with quantized models
+
+This fork makes a scene from a prompt with quantized models, made for a card with 8 GB. It is not made or
+endorsed by Sperid Labs or Black Forest Labs. It has two variants:
+
+| | `fast` | `custom-dev` |
+| --- | --- | --- |
+| What it does | One panorama and its gaussians, sharpened | The same, then rounds of camera shots: what the panorama could not see is found, repainted, turned into gaussians and refitted |
+| What is hidden from the centre | Stays empty | Is imagined |
+| Time on an NVIDIA A10 | about 1.5 minutes | being measured |
+| Highest GPU memory | 7.1 GB | being measured |
+
+`custom-dev` is not the `dev` of Mundus: it uses other models and another way to choose the cameras.
+
+```bash
+git clone -b qmundus https://github.com/amorarc/qmundus && cd qmundus
+uv sync
+tools/build_tools.sh   # stable-diffusion.cpp and llama.cpp; needs cmake and the CUDA toolkit
+uv run python -m qmundus --variant fast --out lake/ --prompt "a quiet alpine lake at dawn, a wooden pier"
+uv run python -m qmundus --variant custom-dev --out library/ --prompt "an old library with wooden shelves"
+```
+
+Each run writes `panorama.png`, `world.sog` and `logs/summary.txt`, with the time and GPU memory of every step. `--help`
+lists the options, such as `--rounds` and `--shots`. The models are downloaded on the first run: the 4-bit iris-360 from
+[amorarc/qmundus](https://huggingface.co/amorarc/qmundus), the others from their own repositories.
+
+The 4-bit iris-360 is a modified FLUX.2 [klein] 9B model, for noncommercial use only: the licences of
+[iris-360](https://huggingface.co/speridlabs/iris-360) apply. FLUX.2 [klein] 4B and the Qwen models are Apache 2.0.
+
 ## License
 
 The model and its code are released under the [Mundus Dev Open Weights License Agreement](LICENSE.md). This is a summary
