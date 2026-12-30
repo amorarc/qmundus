@@ -65,6 +65,9 @@ if os.environ.get("ORIGINAL_SPLATS") != "1":
     import better_splats
 
     better_splats.install()
+    import sky_splats
+
+    sky_splats.install()
     import shots_splats
 
     shots_splats.install()
