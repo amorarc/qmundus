@@ -4,7 +4,10 @@ fast        one panorama and its gaussians, sharpened. Seen from its centre; wha
 custom-dev  then moves the camera in rounds: it finds what the panorama could not see, photographs it from new places,
             repaints the missing parts, turns them into gaussians and refits the scene.
 
-Writes panorama.png, world.sog and logs/summary.txt (time and GPU memory) in the folder.
+``--image photo.jpg``, up to four times, starts from photos of a place, with a prompt or without one: the first is put
+straight ahead. ``--panorama home.jpg``, in place of both, starts from a 360-degree panorama of your own.
+
+Writes panorama.png, world.sog (``--format``: world.ply, or both) and logs/summary.txt (time and GPU memory).
 """
 
 import argparse
@@ -14,7 +17,7 @@ import sys
 from pathlib import Path
 
 from qmundus import paint
-from qmundus.models import FAST, FILES, check_card, environment, model, program
+from qmundus.models import check_card, environment, model, needed, program
 
 HERE = Path(__file__).resolve().parent
 VARIANTS = ("fast", "custom-dev")
@@ -25,9 +28,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m qmundus", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--prompt", required=True, help="what the place is")
+    parser.add_argument("--prompt", default="", help="what the place is; with photos, what they do not show")
+    parser.add_argument("--image", action="append", default=[], type=Path, help="a photo of the place; up to 4 times")
+    parser.add_argument("--panorama", type=Path, help="your own 2:1 panorama, at least 2048 x 1024, in place of both")
     parser.add_argument("--variant", choices=VARIANTS, default="fast", help="default: fast")
     parser.add_argument("--out", type=Path, required=True, help="a new folder for the scene")
+    parser.add_argument("--format", choices=("sog", "ply", "both"), default="sog", help="sog: small; ply: uncompressed")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--steps", type=int, choices=(8, 6), default=8, help="6 is for drafts: visible mistakes")
     parser.add_argument("--rounds", type=int, default=2, help="custom-dev: rounds of shots, each goes further away")
@@ -67,19 +73,73 @@ def scene(args: argparse.Namespace, logs: Path, env: dict[str, str]) -> dict[str
     return {**env, **settings}
 
 
+def check(args: argparse.Namespace) -> None:
+    """Refuse what cannot work before any work: the pictures, the card, the programs and the model files."""
+    if args.panorama or args.image:
+        from mundus.errors import MundusError  # noqa: PLC0415  loads PyTorch
+        from mundus.request import Request  # noqa: PLC0415
+
+        try:
+            Request.of("", args.image or None, args.panorama)
+        except MundusError as error:
+            if args.panorama:
+                msg = (
+                    f"cannot use {args.panorama}: a panorama is twice as wide as it is high, at least 2048 x 1024.\n"
+                    "Ordinary photographs go in --image"
+                )
+            else:
+                msg = f"cannot use the photos: {error}"
+            raise SystemExit(msg) from error
+    check_card()
+    files = needed(args.variant, painted=not args.panorama)
+    for name in ("sd-cli", "llama-server") if files else ():
+        program(name)
+    for name in files:
+        model(name)
+
+
+def save_photos(images: list[Path], logs: Path) -> list[Path]:
+    """Write the photos as iris-360 takes them: upright, and cropped to the nearest of its shapes."""
+    if not images:
+        return []
+    from iris360.inputs.views import conform_view  # noqa: PLC0415  only photos need it
+    from iris360.recipe import VIEW_SHAPES  # noqa: PLC0415
+
+    photos = [logs / f"photo{number}.png" for number in range(1, len(images) + 1)]
+    for image, photo in zip(images, photos, strict=True):
+        conform_view(image.expanduser(), VIEW_SHAPES).image.save(photo)
+    return photos
+
+
+def paint_panorama(args: argparse.Namespace, logs: Path, env: dict[str, str]) -> Path:
+    """Rewrite the prompt and paint its panorama; with photos, the prompt goes as typed."""
+    photos = save_photos(args.image, logs)
+    words = [args.prompt, str(args.seed), str(logs), *(["photos"] if photos else [])]
+    step(logs, "1_rewrite", [sys.executable, "-m", "qmundus.rewrite", *words], env)
+    levels = (logs / "sigmas.txt").read_text().split(",")
+    if args.steps == 6:  # noqa: PLR2004  leave out the 2nd and 4th noise levels, almost the same as their neighbours
+        levels = [levels[0], levels[2], *levels[4:]]
+    prompt = (logs / "prompt_sent.txt").read_text().rstrip("\n")
+    raw, panorama = logs / "raw.png", logs / "panorama.png"
+    painting = paint.panorama(prompt, ",".join(levels), args.seed, str(raw), photos=[str(photo) for photo in photos])
+    step(logs, "2_panorama", painting, environment(env))
+    subprocess.run([sys.executable, "-m", "qmundus.seam", str(raw), str(panorama)], env=env, check=True)
+    for file in (raw, *photos):
+        file.unlink()
+    return panorama
+
+
 def main() -> None:
     """Run the command."""
     parser = build_parser()
     args = parser.parse_args()
     if args.rounds < 1 or args.shots < 1:
         parser.error("--rounds and --shots start at 1; without shots, it is --variant fast")
+    if bool(args.panorama) == bool(args.prompt.strip() or args.image):
+        parser.error("start from --prompt, --image or both, or from --panorama alone")
     if args.out.exists():
         parser.error(f"{args.out} already exists: choose another folder")
-    check_card()
-    for name in ("sd-cli", "llama-server"):
-        program(name)
-    for name in FILES if args.variant == "custom-dev" else FAST:
-        model(name)
+    check(args)
     out = args.out.resolve()
     logs = out / "logs"
     logs.mkdir(parents=True)
@@ -93,19 +153,13 @@ def main() -> None:
         "QMUNDUS_LIBRARY_PATH": os.environ.get("LD_LIBRARY_PATH", ""),
     }
 
-    step(logs, "1_rewrite", [sys.executable, "-m", "qmundus.rewrite", args.prompt, str(args.seed), str(logs)], env)
-    levels = (logs / "sigmas.txt").read_text().split(",")
-    if args.steps == 6:  # noqa: PLR2004  leave out the 2nd and 4th noise levels, almost the same as their neighbours
-        levels = [levels[0], levels[2], *levels[4:]]
-    prompt = (logs / "prompt_sent.txt").read_text().rstrip("\n")
-    raw, panorama = logs / "raw.png", logs / "panorama.png"
-    step(logs, "2_panorama", paint.panorama(prompt, ",".join(levels), args.seed, str(raw)), environment(env))
-    subprocess.run([sys.executable, "-m", "qmundus.seam", str(raw), str(panorama)], env=env, check=True)
+    panorama = args.panorama.resolve() if args.panorama else paint_panorama(args, logs, env)
     python = os.environ.get("QMUNDUS_WORLD_PYTHON", sys.executable)
     world = [python, str(HERE / "scene/world_low_memory.py"), "--variant", "fast"]
-    step(logs, "3_world", [*world, "--panorama", str(panorama), "--out", str(out)], scene(args, logs, env))
-    raw.unlink()
-    panorama.unlink()
+    world += ["--panorama", str(panorama), "--out", str(out), "--format", args.format]
+    step(logs, "3_world", world, scene(args, logs, env))
+    if not args.panorama:
+        panorama.unlink()  # the scene step wrote it in the folder
     subprocess.run([sys.executable, "-m", "qmundus.summary", str(logs)], env=env, check=True)
     print(out)
 

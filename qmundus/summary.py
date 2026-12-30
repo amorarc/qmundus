@@ -2,7 +2,8 @@
 import re, sys
 from pathlib import Path
 d = Path(sys.argv[1]); rows = []; total = peak = 0
-for f, name in (("1_rewrite", "Rewrite prompt (Qwen3 4-bit)"), ("2_panorama", "Panorama (iris-360 4-bit)"), ("3_world", "3D scene")):
+for f, name in (("1_rewrite", "Prepare the prompt (Qwen3 4-bit)"), ("2_panorama", "Panorama (iris-360 4-bit)"), ("3_world", "3D scene")):
+    if not (d / f"{f}.log").exists(): continue  # the panorama was given
     L = [(float(a), int(b), c) for a, b, c in (l.split(None, 2) for l in (d / f"{f}.log").read_text().splitlines() if len(l.split(None, 2)) == 3)]
     t, m = L[-1][0], max(x[1] for x in L); total += t; peak = max(peak, m); rows.append((name, t, m))
     text = "\n".join(x[2] for x in L)

@@ -26,7 +26,7 @@ FILES = {  # file: repository, revision
     "mmproj-F16.gguf": ("unsloth/Qwen3.5-2B-GGUF", "f6d5376be1edb4d416d56da11e5397a961aca8ae"),
 }
 FAST = tuple(FILES)[:3]
-"""What both variants read; ``custom-dev`` reads all of `FILES`."""
+"""What paints a panorama. The rest, and the VAE again, is for the shots of ``custom-dev``."""
 
 DRIVER, MEMORY = 580, 7600
 """The oldest NVIDIA driver PyTorch runs on here, and the least memory of a card, in MiB."""
@@ -51,6 +51,12 @@ def model(name: str) -> str:
             "Check the connection, or put the file in a folder of your own and name the folder with QMUNDUS_MODELS"
         )
         raise SystemExit(msg) from error
+
+
+def needed(variant: str, *, painted: bool) -> tuple[str, ...]:
+    """Return the model files a run reads; ``painted`` is False when the panorama is given."""
+    shots = tuple(FILES)[2:] if variant == "custom-dev" else ()
+    return tuple(dict.fromkeys((FAST if painted else ()) + shots))
 
 
 def tokenizer() -> str:

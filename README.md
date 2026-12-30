@@ -1,7 +1,7 @@
 # qmundus
 
-**Unofficial quantized version of [Mundus Dev](https://github.com/speridlabs/mundus-dev): a prompt in, a 3D scene out, on a card
-with 8 GB.** The name is short for "quantized Mundus".
+**Unofficial quantized version of [Mundus Dev](https://github.com/speridlabs/mundus-dev): a prompt, photos or a panorama in, a 3D scene
+out, on a card with 8 GB.** The name is short for "quantized Mundus".
 
 > This is an independent community fork. It is not a product of Sperid Labs or Black Forest Labs, and neither has endorsed,
 > approved or validated it. Mundus and iris-360 are models by Sperid Labs, FLUX is by Black Forest Labs; their names are used here
@@ -26,10 +26,10 @@ about 13 GB of models for `fast`, and 9 GB more for `custom-dev`.
 | | Mundus Dev | qmundus |
 |---|---|---|
 | Text | Yes | Yes |
-| 1 to 4 photos, with or without text | Yes | No |
-| Your own 360° panorama | Yes | No |
+| 1 to 4 photos, with or without text | Yes | Yes |
+| Your own 360° panorama | Yes | Yes |
 | `world.sog` | Yes | Yes |
-| `world.ply` | Yes | No |
+| `world.ply` | Yes | Yes |
 
 ## Models
 
@@ -62,6 +62,18 @@ Measured on the same NVIDIA A10:
 One run each, not a benchmark. The original and qmundus rewrote the harbour prompt in their own way, so their scenes are not the
 same. The `dev` variant of Mundus Dev was not measured.
 
+By what the scene starts from, on the same card, one run each:
+
+| Start | Variant | Time, loading included | Highest GPU memory |
+|---|---|---|---|
+| A prompt | `fast` | 87 s | 7,125 MiB |
+| 1 photo | `fast` | 118 s | 7,211 MiB |
+| 2 photos and a prompt | `fast` | 134 s | 7,201 MiB |
+| 4 photos | `fast` | 169 s | 7,255 MiB |
+| 4 photos, the original Mundus Dev | `fast` | 234 s | 17,955 MiB |
+| A panorama of 8192 x 4096 | `fast` | 32 s | 4,839 MiB |
+| A panorama of 8192 x 4096 | `custom-dev` | 339 s | 7,300 MiB |
+
 ## Examples
 
 All made by qmundus with seed 7. The views are drawn from the finished 3D scenes.
@@ -80,6 +92,28 @@ All made by qmundus with seed 7. The views are drawn from the finished 3D scenes
 <sub>From a moved camera: <code>fast</code> on the left, <code>custom-dev</code> on the right. It fills gaps, and can also leave ragged edges
 against the sky, or invent a blurred tree.</sub></p>
 
+### Gallery
+
+Test scenes as they came out, flaws included: the panorama on top, and three views of the 3D scene from a camera moved from its centre.
+
+<p align="center"><img src="assets/qmundus/gallery-lake.webp" width="100%" alt="Panorama and views of an alpine lake at dawn"><br>
+<sub>From a prompt, <code>fast</code>: “a quiet alpine lake at dawn, a wooden pier”</sub></p>
+
+<p align="center"><img src="assets/qmundus/gallery-desert.webp" width="100%" alt="Panorama and views of a red sandstone canyon"><br>
+<sub>From a prompt, <code>fast</code>: a red sandstone canyon in the desert at midday</sub></p>
+
+<p align="center"><img src="assets/qmundus/gallery-room.webp" width="100%" alt="Panorama and views of a guest room"><br>
+<sub>From a real panorama, <code>fast</code>: Lythwood Room, by Poly Haven (CC0)</sub></p>
+
+<p align="center"><img src="assets/qmundus/gallery-room-custom.webp" width="100%" alt="The same guest room made with custom-dev"><br>
+<sub>The same panorama, <code>custom-dev</code></sub></p>
+
+<p align="center"><img src="assets/qmundus/gallery-photos.webp" width="100%" alt="Four photos, the real room, and the rooms made from photos"><br>
+<sub>From photos cut from that panorama, <code>fast</code>: the four photos, the real room, and what qmundus made of four, one, and two with a prompt</sub></p>
+
+<p align="center"><img src="assets/qmundus/gallery-photos-scene.webp" width="100%" alt="Panorama and views of the room made from four photos"><br>
+<sub>The scene made from the four photos, in 3D</sub></p>
+
 ## Install and run
 
 ```bash
@@ -88,6 +122,20 @@ uv sync
 tools/build_tools.sh   # stable-diffusion.cpp and llama.cpp: only once, about 15 minutes with 24 cores
 uv run python -m qmundus --variant fast --out lake/ --prompt "a quiet alpine lake at dawn, a wooden pier"
 uv run python -m qmundus --variant custom-dev --out library/ --prompt "an old library with wooden shelves"
+```
+
+From photos of a place, up to four, with a prompt or without one. The first photo is put straight ahead, and the prompt says what
+the photos do not show. The room is imagined from the photos, not measured: it resembles the real one, it is not a copy of it:
+
+```bash
+uv run python -m qmundus --variant fast --out room/ --image window.jpg --image door.jpg --prompt "a cosy guest room"
+```
+
+To start from a 360° panorama of your own (equirectangular, 2:1, at least 2048 pixels wide), give it alone. This
+downloads neither iris-360 nor Qwen3-8B. `--format ply` writes `world.ply`, uncompressed, and `--format both` writes the two files:
+
+```bash
+uv run python -m qmundus --variant fast --out home/ --panorama living-room.jpg --format both
 ```
 
 Each run writes `panorama.png`, `world.sog` and `logs/summary.txt`, with the time and GPU memory of every step. `--help`
@@ -99,9 +147,11 @@ The package of Mundus Dev itself is here too, unchanged: [its original README](R
 
 ## What was changed
 
-- New: `qmundus/`, `tools/build_tools.sh` and `tests/test_qmundus*.py`. `mundus/` is as Sperid Labs released it (`f6d984f`);
+- New: `qmundus/`, `tools/` and `tests/test_qmundus*.py`. `mundus/` is as Sperid Labs released it (`f6d984f`);
   qmundus replaces some of its functions in memory while it runs.
 - The panorama is made by iris-360 `fast` quantized to 4 bits, the shots of `custom-dev` by FLUX.2 [klein] 4B.
+- `tools/sd-photos.patch` changes stable-diffusion.cpp so that photos fit 8 GB: it works in slices, and the picture is the same. If you
+  built the programs before photos were supported, run `tools/build_tools.sh` again.
 
 ## License
 

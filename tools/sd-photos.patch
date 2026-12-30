@@ -1,0 +1,51 @@
+diff --git a/src/model/diffusion/flux.hpp b/src/model/diffusion/flux.hpp
+index 5b3f443..b491ca7 100644
+--- a/src/model/diffusion/flux.hpp
++++ b/src/model/diffusion/flux.hpp
+@@ -668,6 +668,46 @@ namespace Flux {
+                 }
+             }
+ 
++            // qmundus: with reference photos the MLP of all tokens at once does not fit a small card. All but the
++            // attention works on each token alone, so slices of the tokens give the same result.
++            const int64_t n_token = x->ne[1];
++            if (n_token > 24000 && x->ne[2] == 1) {
++                const int64_t slice = (n_token + 3) / 4;  // equal slices: a small last one splits the free memory
++                auto gg             = ctx->ggml_ctx;
++                auto tokens         = [&](ggml_tensor* t, int64_t from) {
++                    return ggml_view_3d(gg, t, t->ne[0], std::min(slice, n_token - from), 1, t->nb[1], t->nb[2], from * t->nb[1]);
++                };
++                auto projected = [&](int64_t from) {
++                    return linear1->forward(ctx, Flux::modulate(ctx, pre_norm->forward(ctx, tokens(x, from)), mod.shift, mod.scale));
++                };
++                ggml_tensor* qkv = nullptr;
++                for (int64_t from = 0; from < n_token; from += slice) {
++                    auto all  = projected(from);
++                    auto part = ggml_cont(gg, ggml_view_3d(gg, all, hidden_size * 3, all->ne[1], 1, all->nb[1], all->nb[2], 0));
++                    qkv       = qkv ? ggml_concat(gg, qkv, part, 1) : part;
++                }
++                const int64_t head = hidden_size / num_heads;
++                auto third         = [&](int i) {
++                    return ggml_view_4d(gg, qkv, head, num_heads, n_token, 1, qkv->nb[0] * head, qkv->nb[1], qkv->nb[2], qkv->nb[0] * hidden_size * i);
++                };
++                auto attended       = Rope::attention(ctx, norm->query_norm(ctx, third(0)), norm->key_norm(ctx, third(1)), third(2), pe, mask);
++                ggml_tensor* result = nullptr;
++                for (int64_t from = 0; from < n_token; from += slice) {
++                    auto all = projected(from);
++                    auto mlp = ggml_view_3d(gg, all, mlp_hidden_dim * mlp_mult_factor, all->ne[1], 1, all->nb[1], all->nb[2], hidden_size * 3 * all->nb[0]);
++                    if (use_yak_mlp) {
++                        mlp = ggml_ext_silu_act(ctx, mlp, false);
++                    } else if (use_mlp_silu_act) {
++                        mlp = ggml_ext_silu_act(ctx, mlp);
++                    } else {
++                        mlp = ggml_ext_gelu(ctx, mlp, true);
++                    }
++                    auto part = linear2->forward(ctx, ggml_concat(gg, ggml_cont(gg, tokens(attended, from)), mlp, 0));
++                    result    = result ? ggml_concat(gg, result, part, 1) : part;
++                }
++                return ggml_add(gg, x, ggml_mul(gg, result, mod.gate));
++            }
++
+             auto x_mod   = Flux::modulate(ctx, pre_norm->forward(ctx, x), mod.shift, mod.scale);
+             auto qkv_mlp = linear1->forward(ctx, x_mod);  // [N, n_token, hidden_size * 3 + mlp_hidden_dim*mlp_mult_factor]
+ 

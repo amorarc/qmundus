@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from qmundus.models import environment, model, program
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
 SMALL_CARD = [
     *("--rng", "cuda", "--attn-type", "int8", "--linear-type", "dit=i8", "--offload-to-cpu"),
@@ -35,13 +35,14 @@ DEPTH = (
 VAE = "vae/diffusion_pytorch_model.safetensors"
 
 
-def panorama(prompt: str, sigmas: str, seed: int, output: str) -> list[str]:
-    """Return the command that makes the panorama with the 4-bit iris-360."""
+def panorama(prompt: str, sigmas: str, seed: int, output: str, *, photos: Sequence[str] = ()) -> list[str]:
+    """Return the command that makes the panorama with the 4-bit iris-360, from a text and up to four photos."""
     return [
         *(program("sd-cli"), "--diffusion-model", model("iris-360-fast-Q4_K_M.gguf")),
         *("--llm", model("Qwen3-8B-UD-Q4_K_XL.gguf"), "--vae", model(VAE), "-p", prompt),
         *("--cfg-scale", "1.0", "--sampling-method", "euler", "--steps", str(sigmas.count(",")), "--sigmas", sigmas),
         *("-W", "3232", "-H", "1600", "--seed", str(seed), "--max-vram", "6.5", *SMALL_CARD, "-o", output),
+        *(word for photo in photos for word in ("-r", photo)),
     ]
 
 
