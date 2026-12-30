@@ -109,7 +109,7 @@ Test scenes as they came out, flaws included: the panorama on top, and three vie
 <sub>The same panorama, <code>custom-dev</code></sub></p>
 
 <p align="center"><img src="assets/qmundus/gallery-photos.webp" width="100%" alt="Four photos, the real room, and the rooms made from photos"><br>
-<sub>From photos cut from that panorama, <code>fast</code>: the four photos, the real room, and what qmundus made of four, one, and two with a prompt</sub></p>
+<sub>From photos cut from that panorama, <code>fast</code>: the four photos, the real room, and what qmundus made of four, one, and two with a prompt. Four photos were tried with two seeds and this is the better one: the other put the beds in the wrong place</sub></p>
 
 <p align="center"><img src="assets/qmundus/gallery-photos-scene.webp" width="100%" alt="Panorama and views of the room made from four photos"><br>
 <sub>The scene made from the four photos, in 3D</sub></p>
@@ -125,7 +125,8 @@ uv run python -m qmundus --variant custom-dev --out library/ --prompt "an old li
 ```
 
 From photos of a place, up to four, with a prompt or without one. The first photo is put straight ahead, and the prompt says what
-the photos do not show. The room is imagined from the photos, not measured: it resembles the real one, it is not a copy of it:
+the photos do not show. The room is imagined from the photos, not measured: it resembles the real one, it is not a copy of it.
+The result changes a lot with `--seed`, so try another one when things are in the wrong place:
 
 ```bash
 uv run python -m qmundus --variant fast --out room/ --image window.jpg --image door.jpg --prompt "a cosy guest room"
